@@ -16,6 +16,8 @@ from stok_core import (MODE_HISTORIS, MODE_JENJANG, MODE_KODE_SDIT,
                        gabung_sumber_biaya, gabung_tiga_sumber, laporan_cek,
                        lengkapkan_baris_template, normalisasi_nama,
                        daftar_kategori, gudang_dari_opsi_opname,
+                       hilangkan_opname_kosong, kategori_makanan_minuman,
+                       kategori_per_sumber,
                        opsi_kolom_opname, parse_biaya_kuantitas, parse_master,
                        parse_mutasi,
                        parse_opname, parse_opname_detail, parse_sheet_query,
@@ -394,6 +396,83 @@ def test_opname_nama_dobel_warning():
     assert "WARNING nama barang dobel" in laporan
     assert "Kerudung XL (2 baris)" in laporan
     assert "baris 2" in laporan and "baris 3" in laporan
+
+
+def test_makanan_minuman_ikut_query_manual():
+    # Patokan sheet Makanan dan Minuman: stok awal + Bumbu Dapur,
+    # mutasi tanpa Bumbu Dapur, opname null dihilangkan, lalu
+    # selisih dipisah Minus/Plus (0 tidak masuk keduanya).
+    assert kategori_makanan_minuman(["Makanan", "Minuman"])
+    sumber = kategori_per_sumber(["Makanan", "Minuman"])
+    assert sumber["stok_awal"] == ["Makanan", "Minuman", "Bumbu Dapur"]
+    assert sumber["opname"] == ["Makanan", "Minuman", "Bumbu Dapur"]
+    assert sumber["mutasi"] == ["Makanan", "Minuman"]
+    # Bumbu Dapur dipilih manual pun mutasinya tetap dikeluarkan.
+    sumber = kategori_per_sumber(["Makanan", "Minuman", "Bumbu Dapur"])
+    assert sumber["mutasi"] == ["Makanan", "Minuman"]
+    # Kategori lain tidak berubah.
+    assert kategori_per_sumber(["Seragam"]) == dict(
+        stok_awal=["Seragam"], mutasi=["Seragam"], opname=["Seragam"])
+
+    kuantitas = {"K": [
+        (1, ["Nama Barang", "Kode Barang", "Kategori Barang",
+             "Gudang Kantin SD-EKRAF", "Gudang Utama Karamat-EKRAF",
+             "Total Nama Gudang"]),
+        (2, ["", "", "", "Kuantitas", "Kuantitas", "Kuantitas"]),
+        (3, ["Makanan Contoh", "M1", "Makanan", "0", "10", "10"]),
+        (4, ["Minuman Contoh", "M2", "Minuman", "0", "5", "5"]),
+        (5, ["Bumbu Contoh", "B1", "Bumbu Dapur", "0", "7", "7"]),
+        (6, ["Seragam Contoh", "S1", "Seragam", "0", "99", "99"]),
+        (7, ["Makanan Null Contoh", "M3", "Makanan", "0", "4", "4"]),
+    ]}
+    mutasi_sheets = {"M": [
+        (1, ["Kode Barang", "Nama Barang", "Deskripsi", "Masuk",
+             "Keluar", "Nama Kategori Barang Barang & Jasa",
+             "Nama Gudang"]),
+        (2, ["M1", "Makanan Contoh", "Penjualan", "0", "3",
+             "Makanan", "Gudang Utama Karamat-EKRAF"]),
+        (3, ["M1", "Makanan Contoh", "Penjualan", "0", "100",
+             "Makanan", "Gudang Kantin SD-EKRAF"]),
+        (4, ["B1", "Bumbu Contoh", "Pembelian", "50", "0",
+             "Bumbu Dapur", "Gudang Utama Karamat-EKRAF"]),
+        (5, ["M2", "Minuman Contoh", "Saldo Barang per 30 Oct 2026",
+             "5", "0", "Minuman", "Gudang Utama Karamat-EKRAF"]),
+    ]}
+    so = {"SO": [
+        (1, ["Kategori Barang", "Kode Barang", "Nama Barang",
+             "Nama Satuan", "STOK OPNAME KARAMAT", "STOK OPNAME SDIT"]),
+        (2, ["Makanan", "M1", "Makanan Contoh", "pcs", "6", ""]),
+        (3, ["Minuman", "M2", "Minuman Contoh", "pcs", "8", ""]),
+        (4, ["Bumbu Dapur", "B1", "Bumbu Contoh", "pcs", "7", ""]),
+        (5, ["Makanan", "M3", "Makanan Null Contoh", "pcs", "", ""]),
+        (6, ["Seragam", "S1", "Seragam Contoh", "pcs", "0", ""]),
+    ]}
+    stok_awal = parse_stok_awal(
+        kuantitas, sumber["stok_awal"], gudang="karamat")
+    assert set(stok_awal) == {"Makanan Contoh", "Minuman Contoh",
+                              "Bumbu Contoh", "Makanan Null Contoh"}
+    mutasi = parse_mutasi(mutasi_sheets, sumber["mutasi"],
+                          gudang="karamat")
+    # Mutasi Kantin SD dan Bumbu Dapur tidak ikut; saldo dikeluarkan.
+    assert mutasi["Makanan Contoh"]["keluar"] == 3
+    assert "Bumbu Contoh" not in mutasi
+    opsi = opsi_kolom_opname(so)
+    opname, _tidak_valid, _duplikat = parse_opname_detail(
+        so, opsi[0][0], opsi[0][1], sumber["opname"])
+    baris, laporan = gabung_tiga_sumber(stok_awal, mutasi, opname)
+    baris, laporan = hilangkan_opname_kosong(baris, laporan)
+    # Opname null hilang; opname terisi 0 kategori lain tidak ikut.
+    assert {b.nama for b in baris} == {
+        "Makanan Contoh", "Minuman Contoh", "Bumbu Contoh"}
+    hasil = proses(baris, Pengaturan())
+    # Makanan: 6-(10-3)=-1 minus. Minuman: 8-5=+3 plus.
+    # Bumbu: 7-7=0, mutasi Bumbu tidak dihitung.
+    assert [b.nama for b in hasil["minus"]] == ["Makanan Contoh"]
+    assert hasil["qty_minus"] == 1
+    assert [b.nama for b in hasil["plus"]] == ["Minuman Contoh"]
+    assert hasil["qty_plus"] == 3
+    assert [b.nama for b in hasil["nol"]] == ["Bumbu Contoh"]
+    assert hasil["dilewati"] == []
 
 
 if __name__ == "__main__":

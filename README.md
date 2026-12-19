@@ -24,9 +24,15 @@ masuk template.
 Format stok opname baru (Desember 2026) juga didukung: kolom
 `STOK OPNAME KARAMAT` dan `STOK OPNAME SDIT` dipilih salah satu,
 sekali hitung satu gudang, stok awal mengikuti kolom gudang yang sama,
-dan mutasi format lama dipakai total apa adanya. Filter kategori
-barang adalah multi-select dari kolom `Kategori Barang` file
-kuantitas per gudang setelah file itu di-upload. Nilai opname tidak
+dan mutasi disaring ke gudang yang sama bila file mutasi memuat kolom
+nama gudang (file mutasi satu gudang tanpa kolom itu dipakai apa
+adanya). Filter kategori barang adalah multi-select dari kolom
+`Kategori Barang` file kuantitas per gudang setelah file itu
+di-upload. Khusus memilih **Makanan + Minuman** mengikuti query
+manual sheet Makanan dan Minuman: stok awal dan opname ikut
+memasukkan kategori Bumbu Dapur, mutasi hanya Makanan + Minuman,
+baris stok opname kosong (null) dihilangkan, lalu selisihnya dipisah
+menjadi Minus dan Plus (selisih 0 tidak masuk keduanya). Nilai opname tidak
 wajar seperti barcode dikeluarkan dari hitungan dan dapat diunduh
 sebagai Excel data tidak valid terpisah. Menu **Validasi Stok
 Opname** membandingkan hasil opname satu gudang dengan kuantitas

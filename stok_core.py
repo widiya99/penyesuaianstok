@@ -367,6 +367,40 @@ def _kategori_cocok(kat, kategori) -> bool:
     return str(kat or "").strip().lower() in {x.strip().lower() for x in pilihan}
 
 
+def _daftar_kategori(kategori) -> list:
+    if kategori is None:
+        return []
+    if isinstance(kategori, str):
+        return [kategori] if kategori.strip() else []
+    return [str(x) for x in kategori if str(x).strip()]
+
+
+def kategori_makanan_minuman(kategori) -> bool:
+    """True bila Makanan dan Minuman sama-sama dipilih."""
+    pilihan = {x.strip().lower() for x in _daftar_kategori(kategori)}
+    return {"makanan", "minuman"} <= pilihan
+
+
+def kategori_per_sumber(kategori) -> dict:
+    """Kategori untuk stok awal, mutasi, dan opname.
+
+    Khusus Makanan + Minuman mengikuti query manual pemilik proses:
+    stok awal dan opname ikut memasukkan Bumbu Dapur, sedangkan mutasi
+    hanya Makanan + Minuman (Bumbu Dapur dikeluarkan dari mutasi).
+    Pilihan kategori lain dipakai apa adanya untuk ketiga sumber.
+    """
+    pilihan = _daftar_kategori(kategori)
+    if not kategori_makanan_minuman(pilihan):
+        return dict(stok_awal=pilihan, mutasi=pilihan, opname=pilihan)
+    dengan_bumbu = pilihan + ([] if any(
+        x.strip().lower() == "bumbu dapur" for x in pilihan)
+        else ["Bumbu Dapur"])
+    tanpa_bumbu = [x for x in pilihan
+                   if x.strip().lower() != "bumbu dapur"]
+    return dict(stok_awal=dengan_bumbu, mutasi=tanpa_bumbu,
+                opname=dengan_bumbu)
+
+
 def daftar_kategori(sheets: dict) -> list:
     """Daftar Kategori Barang dari file Kuantitas Barang per Gudang."""
     for _name, table in sheets.items():
@@ -440,11 +474,15 @@ def parse_stok_awal(sheets: dict, kategori="Seragam", gudang=None) -> dict:
                      "kolom Nama Barang dan Total Nama Gudang.")
 
 
-def parse_mutasi(sheets: dict, kategori="Seragam") -> dict:
+def parse_mutasi(sheets: dict, kategori="Seragam", gudang=None) -> dict:
     """File Mutasi per Gudang -> {kunci: {nama, kode, masuk, keluar}}.
 
     Baris saldo awal dikeluarkan, sisanya digroup per barang.
     Pemindahan antar gudang tetap terhitung masuk+keluar (net nol).
+    Bila `gudang` = "karamat"/"sdit" dan file memuat kolom nama
+    gudang, hanya baris gudang itu yang dipakai, seperti query manual
+    yang memakai file mutasi satu gudang. File mutasi satu gudang
+    tanpa kolom gudang dipakai apa adanya.
     """
     for _name, table in sheets.items():
         hi, header = _cari_header(table, "nama barang", "deskripsi",
@@ -458,12 +496,26 @@ def parse_mutasi(sheets: dict, kategori="Seragam") -> dict:
         keluar_i = next(i for i, x in enumerate(header) if x == "keluar")
         kat_i = next((i for i, x in enumerate(header) if "kategori" in x),
                      None)
+        gudang_i = next((i for i, x in enumerate(header)
+                         if "nama gudang" in x), None)
+        if gudang_i is None:
+            gudang_i = next((i for i, x in enumerate(header)
+                             if x == "gudang"), None)
         peta = {}
         for _ri, vals in table[hi + 1:]:
             nama = str(_sel(vals, nama_i) or "").strip()
             desk = str(_sel(vals, desk_i) or "").strip().lower()
             if not nama or desk.startswith("saldo barang per"):
                 continue
+            if gudang and gudang_i is not None:
+                nama_gudang = str(_sel(vals, gudang_i) or "").strip().lower()
+                if nama_gudang:
+                    if gudang == "karamat" and "karamat" not in nama_gudang:
+                        continue
+                    if gudang == "sdit" and not (
+                            "kantin sd" in nama_gudang
+                            or "sdit" in nama_gudang):
+                        continue
             if kat_i is not None and not _kategori_cocok(
                     _sel(vals, kat_i), kategori):
                 continue
@@ -754,6 +806,20 @@ def gabung_tiga_sumber(stok_awal: dict, mutasi: dict, opname: dict,
     # Yang aman di atas, yang warning dimasukkan ke bawah.
     laporan.sort(key=lambda x: (x["status"] != "Aman", x["nama"].lower()))
     return baris_list, laporan
+
+
+def hilangkan_opname_kosong(baris_list: list, laporan: list):
+    """Buang baris stok opname kosong (null), sisanya siap dipisah.
+
+    Persis patokan query manual Makanan dan Minuman: baris kolom
+    stok opname yang null dihilangkan dulu, lalu selisihnya dipisah
+    menjadi Minus dan Plus. Opname terisi 0 bukan null, tetap ikut.
+    Laporan pencocokan baris yang dibuang ikut dihilangkan supaya
+    tidak memicu konfirmasi untuk barang yang tidak dihitung.
+    """
+    baris = [b for b in baris_list if b.stok_opname is not None]
+    laporan = [x for x in laporan if x["stok_opname"] is not None]
+    return baris, laporan
 
 
 # ------------------------------------------------------------------ logika

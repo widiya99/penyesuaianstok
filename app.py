@@ -9,7 +9,9 @@ from stok_core import (MODE_HISTORIS, MODE_JENJANG, MODE_KODE_SDIT,
                        MODE_SATU, Pengaturan, baris_template,
                        daftar_kategori, gabung_tiga_sumber,
                        gabung_sumber_biaya, gudang_dari_opsi_opname,
-                       laporan_cek, lengkapkan_baris_template,
+                       hilangkan_opname_kosong, kategori_makanan_minuman,
+                       kategori_per_sumber, laporan_cek,
+                       lengkapkan_baris_template,
                        opsi_kolom_opname, parse_biaya_kuantitas, parse_master, parse_mutasi,
                        parse_opname_detail, parse_sheet_query,
                        parse_stok_awal, parse_sumber_biaya, proses,
@@ -195,6 +197,7 @@ sumber_data = st.radio(
     ["Mentahan Yang Di Upload (3 file)", "powerQuery (cara lama)"],
     horizontal=True)
 kategori = ["Seragam"]
+kategori_sumber = kategori_per_sumber(kategori)
 tidak_valid = []
 duplikat_opname = []
 laporan_pencocokan = []
@@ -226,6 +229,14 @@ if sumber_data.startswith("Mentahan"):
             "kuantitas; bisa multi select, kosong = semua kategori)",
             pilihan_kategori,
             default=(["Seragam"] if "Seragam" in pilihan_kategori else []))
+        kategori_sumber = kategori_per_sumber(kategori)
+        if kategori_makanan_minuman(kategori):
+            st.info(
+                "Kategori Makanan + Minuman mengikuti query manual: "
+                "stok awal dan opname ikut memasukkan Bumbu Dapur, "
+                "mutasi hanya Makanan + Minuman, baris stok opname "
+                "kosong (null) dihilangkan, lalu selisihnya dipisah "
+                "menjadi Minus dan Plus.")
     if not (file_stok and file_mutasi and file_so):
         st.info("Upload ketiga file mentah untuk mulai. Filter kategori "
                 "muncul setelah file kuantitas per gudang di-upload.")
@@ -254,14 +265,27 @@ if sumber_data.startswith("Mentahan"):
                      "bila kolom opname itu sebenarnya total stok, "
                      "bukan stok satu gudang saja.")
         stok_awal = parse_stok_awal(
-            sheets_stok, kategori,
+            sheets_stok, kategori_sumber["stok_awal"],
             gudang=gudang_so if cara_hitung == "Per gudang" else None)
-        # Mutasi format lama tercampur tanpa kolom gudang: dipakai total
-        # apa adanya (keputusan pemilik proses).
+        # Mutasi satu gudang seperti query manual: bila file memuat
+        # kolom nama gudang dan hitung per gudang, saring ke gudang
+        # terpilih. File mutasi satu gudang tanpa kolom itu dipakai
+        # apa adanya.
         mutasi = parse_mutasi(
-            read_sheets_xml(file_mutasi.getvalue()), kategori)
+            read_sheets_xml(file_mutasi.getvalue()),
+            kategori_sumber["mutasi"],
+            gudang=gudang_so if cara_hitung == "Per gudang" else None)
         opname, tidak_valid, duplikat_opname = parse_opname_detail(
-            sheets_so, sheet_so, kolom_so, kategori)
+            sheets_so, sheet_so, kolom_so, kategori_sumber["opname"])
+        if kategori_makanan_minuman(kategori):
+            # Query manual membuang baris opname null sebelum gabung,
+            # jadi nama dobel hanya diperingatkan bila kolom opname
+            # terpilih terisi lebih dari satu baris.
+            kolom_label = label_so.split(" — ")[-1]
+            duplikat_opname = [
+                x for x in duplikat_opname
+                if sum(1 for b in x["baris"]
+                       if b["nilai"].get(kolom_label) not in ("", None)) > 1]
         if gudang_so and cara_hitung == "Total semua gudang":
             st.info("Menghitung total semua gudang: stok awal total "
                     "dibandingkan kolom opname terpilih, mutasi dipakai "
@@ -271,13 +295,15 @@ if sumber_data.startswith("Mentahan"):
             pengaturan.gudang_satu = gudang_tk
             st.info("Menghitung gudang Karamat saja: stok awal dari kolom "
                     "Gudang Utama Karamat, hasil penyesuaian masuk "
-                    f"{gudang_tk}. Mutasi dipakai total apa adanya.")
+                    f"{gudang_tk}. Mutasi disaring ke gudang Karamat "
+                    "bila file-nya memuat kolom nama gudang.")
         elif gudang_so == "sdit":
             pengaturan.mode_gudang = MODE_SATU
             pengaturan.gudang_satu = gudang_sd
             st.info("Menghitung gudang SDIT saja: stok awal dari kolom "
                     "Gudang Kantin SD, hasil penyesuaian masuk "
-                    f"{gudang_sd}. Mutasi dipakai total apa adanya.")
+                    f"{gudang_sd}. Mutasi disaring ke gudang Kantin SD "
+                    "bila file-nya memuat kolom nama gudang.")
     except Exception as e:
         st.error(f"File mentah tidak bisa diproses: {e}")
         st.stop()
@@ -305,6 +331,12 @@ if sumber_data.startswith("Mentahan"):
             use_container_width=True)
     baris_list, laporan_pencocokan = gabung_tiga_sumber(
         stok_awal, mutasi, opname, alias_ukuran=alias_ukuran)
+    if kategori_makanan_minuman(kategori):
+        # Patokan sheet Makanan dan Minuman: kolom stok opname yang
+        # null dihilangkan dulu, sisanya dipisah Minus/Plus dari
+        # selisihnya (selisih 0 tidak masuk keduanya).
+        baris_list, laporan_pencocokan = hilangkan_opname_kosong(
+            baris_list, laporan_pencocokan)
     if laporan_pencocokan:
         perlu_konfirmasi = True
         st.warning(
@@ -391,7 +423,8 @@ if file_master:
 if file_referensi:
     try:
         referensi = parse_stok_awal(
-            read_sheets_xml(file_referensi.getvalue()), kategori)
+            read_sheets_xml(file_referensi.getvalue()),
+            kategori_sumber["stok_awal"])
     except Exception as e:
         st.error(f"File referensi tidak bisa diproses: {e}")
         st.stop()
