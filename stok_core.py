@@ -587,8 +587,11 @@ def parse_opname_detail(sheets: dict, sheet: str, kolom_so: int,
                         kategori=None):
     """Parse opname + data tidak valid + nama barang dobel.
 
-    Nilai opname >= 1.000.000 dikeluarkan dari hitungan dan dilaporkan
-    terpisah. Semua kolom opname di sheet diperiksa untuk data ngaco,
+    `kolom_so` boleh satu indeks kolom, atau daftar indeks yang
+    nilainya dijumlahkan (opname Karamat + SDIT untuk hitung total
+    kelompok Umum). Nilai opname >= 1.000.000 dikeluarkan dari
+    hitungan dan dilaporkan terpisah. Semua kolom opname di sheet
+    diperiksa untuk data ngaco,
     bukan hanya kolom gudang yang sedang dipilih. Nama barang yang
     muncul lebih dari sekali dilaporkan sebagai duplikat untuk
     diperiksa; nilainya tetap dijumlahkan seperti sebelumnya.
@@ -631,9 +634,12 @@ def parse_opname_detail(sheets: dict, sheet: str, kolom_so: int,
             kategori=str(_sel(vals, kat_i) or "").strip(),
             nilai={str(table[hi][1][i]).strip(): _sel(vals, i)
                    for i in kolom_opname}))
-        so = nilai.get(kolom_so)
-        if so is not None and so >= BATAS_OPNAME_TIDAK_WAJAR:
-            so = None  # dikeluarkan dari hitungan
+        kolom_terpilih = (kolom_so if isinstance(kolom_so, (list, tuple))
+                          else [kolom_so])
+        nilai_terpilih = [nilai.get(i) for i in kolom_terpilih
+                          if nilai.get(i) is not None
+                          and nilai.get(i) < BATAS_OPNAME_TIDAK_WAJAR]
+        so = sum(nilai_terpilih) if nilai_terpilih else None
         if so is None and not kode:
             continue
         kunci = nama.strip()

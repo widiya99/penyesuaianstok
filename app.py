@@ -263,7 +263,22 @@ if sumber_data.startswith("Mentahan"):
         sheet_so, kolom_so, _ = opsi[[o[2] for o in opsi].index(label_so)]
         gudang_so = gudang_dari_opsi_opname(label_so)
         cara_hitung = "Per gudang"
-        if gudang_so:
+        if kategori_umum(kategori):
+            # Query Umum menghitung total semua gudang. Bila file
+            # opname format baru per gudang, kolom Karamat dan SDIT
+            # dijumlahkan supaya totalnya sama dengan kolom tunggal
+            # STOK OPNAME pada query manual.
+            cara_hitung = "Total semua gudang"
+            kolom_so = [i for sheet, i, _label in opsi
+                        if sheet == sheet_so]
+            pengaturan.mode_gudang = MODE_SATU
+            pengaturan.gudang_satu = gudang_tk
+            st.info(
+                "Kelompok Umum dihitung total semua gudang seperti "
+                "query manual sheet Umum: stok awal Total Nama "
+                "Gudang, mutasi semua gudang, opname Karamat + SDIT "
+                f"dijumlahkan, hasil masuk {gudang_tk}.")
+        elif gudang_so:
             cara_hitung = st.radio(
                 "Cara hitung format baru",
                 ["Per gudang", "Total semua gudang"],
@@ -295,8 +310,13 @@ if sumber_data.startswith("Mentahan"):
             duplikat_opname = [
                 x for x in duplikat_opname
                 if sum(1 for b in x["baris"]
-                       if b["nilai"].get(kolom_label) not in ("", None)) > 1]
-        if gudang_so and cara_hitung == "Total semua gudang":
+                       if (any(v not in ("", None)
+                               for v in b["nilai"].values())
+                           if kategori_umum(kategori) else
+                           b["nilai"].get(kolom_label) not in ("", None))) > 1]
+        if kategori_umum(kategori):
+            pass  # sudah dijelaskan di atas
+        elif gudang_so and cara_hitung == "Total semua gudang":
             st.info("Menghitung total semua gudang: stok awal total "
                     "dibandingkan kolom opname terpilih, mutasi dipakai "
                     "total, dan gudang hasil mengikuti aturan kode SDIT.")

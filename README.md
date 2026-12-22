@@ -38,7 +38,10 @@ Hampers, Kesehatan, Miscellaneous, dan Umum) mengikuti query manual
 sheet Umum: stok awal semua kategori dari kolom Total Nama Gudang,
 mutasi semua gudang hanya keenam kategori itu, opname kolom tunggal
 `STOK OPNAME` tanpa filter kategori, baris stok opname kosong (null)
-dihilangkan, lalu selisihnya dipisah menjadi Minus dan Plus. Pada
+dihilangkan, lalu selisihnya dipisah menjadi Minus dan Plus. Bila
+file opname-nya format baru per gudang, kelompok Umum tetap dihitung
+total semua gudang: kolom opname Karamat dan SDIT dijumlahkan, stok
+awal dan mutasi total, hasil masuk Gudang Utama Karamat. Pada
 sumber powerQuery, sheet Umum dan Makanan dan Minuman juga
 menghilangkan baris stok opname null. Nilai opname tidak
 wajar seperti barcode dikeluarkan dari hitungan dan dapat diunduh

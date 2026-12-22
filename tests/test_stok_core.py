@@ -550,6 +550,18 @@ def test_umum_ikut_query_manual():
                       "Stok Opname 21 Des"])],
     })
     assert kandidat[0] == "Umum"
+    # Opname format baru per gudang dijumlahkan Karamat + SDIT
+    # untuk hitung total kelompok Umum.
+    so_baru = {"SO": [
+        (1, ["Kategori Barang", "Kode Barang", "Nama Barang",
+             "Nama Satuan", "STOK OPNAME KARAMAT", "STOK OPNAME SDIT"]),
+        (2, ["HNI", "H1", "HNI Contoh", "pcs", "3", "4"]),
+        (3, ["HNI", "H2", "HNI Kosong Contoh", "pcs", "", ""]),
+    ]}
+    opname_baru, _tv, _dup = parse_opname_detail(
+        so_baru, "SO", [4, 5], [])
+    assert opname_baru["HNI Contoh"]["so"] == 7
+    assert opname_baru["HNI Kosong Contoh"]["so"] is None
 
 
 if __name__ == "__main__":
