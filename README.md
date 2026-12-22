@@ -47,8 +47,15 @@ sumber powerQuery, sheet Umum dan Makanan dan Minuman juga
 menghilangkan baris stok opname null. Nilai opname tidak
 wajar seperti barcode dikeluarkan dari hitungan dan dapat diunduh
 sebagai Excel data tidak valid terpisah. Menu **Validasi Stok
-Opname** membandingkan hasil opname satu gudang dengan kuantitas
-barang per gudang pada gudang yang sama.
+Opname** membandingkan hasil opname dengan kuantitas barang per
+gudang Accurate terbaru. Target total kelompok Umum menyamakan
+Total Nama Gudang Accurate dengan opname Karamat dan membuatkan
+template koreksi Plus/Minus (koreksi = opname - total Accurate)
+supaya hasil akhir di Accurate sama dengan stok opname. Patokannya
+hanya barang yang opname-nya ada nilai atau 0; opname null dilewat; barang
+opname yang tidak ketemu di kuantitas Accurate dilaporkan terpisah,
+tidak dimasukkan diam-diam ke template. Pencocokan cadangan memakai
+kode barang bila nama opname beda penulisan dari nama Accurate.
 
 Pengaturan awal mengikuti hasil 27 Nov 2026: pencocokan antar file
 memakai nama persis (varian penulisan tidak digabung), stok opname

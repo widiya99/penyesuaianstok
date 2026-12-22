@@ -18,6 +18,7 @@ from stok_core import (MODE_HISTORIS, MODE_JENJANG, MODE_KODE_SDIT,
                        parse_stok_awal, parse_sumber_biaya, proses,
                        read_sheets_xml, sheet_kandidat, terapkan_master,
                        tulis_data_tidak_valid_xlsx, tulis_template_xlsx,
+                       template_koreksi_dari_validasi,
                        tulis_validasi_xlsx, validasi_opname)
 
 XLSX_MIME = ("application/vnd.openxmlformats-officedocument."
@@ -103,11 +104,14 @@ pengaturan = Pengaturan(mode_gudang=mode, gudang_sd=gudang_sd,
 if menu == "Validasi Stok Opname":
     st.subheader("Validasi Stok Opname")
     st.caption(
-        "Membandingkan hasil stok opname satu gudang dengan Kuantitas "
-        "barang per gudang pada gudang yang sama: Karamat melawan "
-        "Karamat, SDIT melawan SDIT. Pencocokan memakai nama persis. "
-        "Nilai opname ngaco seperti barcode dikeluarkan dan dibuatkan "
-        "Excel terpisah.")
+        "Membandingkan hasil stok opname dengan Kuantitas barang per "
+        "gudang Accurate terbaru. Target per gudang: Karamat melawan "
+        "Karamat, SDIT melawan SDIT. Target total: Total Nama Gudang "
+        "Accurate disamakan dengan opname Karamat, khusus kelompok "
+        "kategori Umum, dan aplikasi membuatkan template koreksi "
+        "Plus/Minus supaya hasil akhir di Accurate sama dengan "
+        "stok opname. Patokannya hanya barang yang opname-nya ada "
+        "nilai atau 0; opname null dilewat.")
     cv1, cv2 = st.columns(2)
     file_kuantitas_v = cv1.file_uploader(
         "Kuantitas barang per gudang (hasil gudang)", type=["xlsx"],
@@ -115,6 +119,16 @@ if menu == "Validasi Stok Opname":
     file_so_v = cv2.file_uploader(
         "Hasil stok opname (format baru atau lama)", type=["xlsx"],
         key="validasi_so")
+    target_v = st.radio(
+        "Target validasi",
+        ["Total Accurate sama dengan opname Karamat (kelompok Umum)",
+         "Per gudang (Karamat/SDIT)"],
+        key="validasi_target")
+    file_template_v = st.file_uploader(
+        "(Opsional) Template penyesuaian yang sudah diimpor, untuk "
+        "biaya satuan template koreksi",
+        type=["xlsx"], accept_multiple_files=True,
+        key="validasi_template_lama")
     if not (file_kuantitas_v and file_so_v):
         st.info("Upload file kuantitas per gudang dan file stok opname "
                 "untuk mulai validasi.")
@@ -122,13 +136,17 @@ if menu == "Validasi Stok Opname":
     try:
         sheets_kuantitas_v = read_sheets_xml(file_kuantitas_v.getvalue())
         sheets_so_v = read_sheets_xml(file_so_v.getvalue())
+        pilihan_v = daftar_kategori(sheets_kuantitas_v)
+        kelompok_umum_v = ["Aksesoris", "Alat Kebersihan",
+                           "Alat Kesehatan", "APE dalam", "Bumbu Dapur",
+                           "Hampers", "HNI", "Miscellaneous", "Umum"]
+        default_v = ([k for k in kelompok_umum_v if k in pilihan_v]
+                     if target_v.startswith("Total")
+                     else (["Seragam"] if "Seragam" in pilihan_v else []))
         kategori_v = st.multiselect(
             "Filter kategori barang (dari kolom Kategori Barang file "
             "kuantitas; kosong = semua kategori)",
-            daftar_kategori(sheets_kuantitas_v),
-            default=(["Seragam"] if "Seragam" in
-                     daftar_kategori(sheets_kuantitas_v) else []),
-            key="validasi_kategori")
+            pilihan_v, default=default_v, key="validasi_kategori")
         opsi_v = opsi_kolom_opname(sheets_so_v)
         if not opsi_v:
             raise ValueError("Tidak ada kolom stok opname di file SO.")
@@ -138,14 +156,30 @@ if menu == "Validasi Stok Opname":
             key="validasi_gudang")
         sheet_v, kolom_v, _ = opsi_v[[o[2] for o in opsi_v].index(label_v)]
         gudang_v = gudang_dari_opsi_opname(label_v)
-        opname_v, tidak_valid_v, duplikat_v = parse_opname_detail(
-            sheets_so_v, sheet_v, kolom_v, kategori_v)
-        kuantitas_v = parse_stok_awal(
-            sheets_kuantitas_v, kategori_v, gudang=gudang_v)
+        if target_v.startswith("Total"):
+            # Opname kelompok Umum tanpa filter kategori (kategori
+            # Kesehatan hanya ada di opname/mutasi); kuantitas
+            # Accurate diambil Total Nama Gudang semua kategori,
+            # lalu hanya barang opname kelompok terpilih yang
+            # divalidasi.
+            opname_v, tidak_valid_v, duplikat_v = parse_opname_detail(
+                sheets_so_v, sheet_v, kolom_v, [])
+            kuantitas_v = parse_stok_awal(sheets_kuantitas_v, [])
+        else:
+            opname_v, tidak_valid_v, duplikat_v = parse_opname_detail(
+                sheets_so_v, sheet_v, kolom_v, kategori_v)
+            kuantitas_v = parse_stok_awal(
+                sheets_kuantitas_v, kategori_v, gudang=gudang_v)
     except Exception as e:
         st.error(f"File validasi tidak bisa diproses: {e}")
         st.stop()
     baris_v = validasi_opname(opname_v, kuantitas_v)
+    if target_v.startswith("Total"):
+        # Patokan hanya barang yang opname-nya ada nilai atau 0.
+        # Opname null (kosong) dilewat, dan barang Accurate lain di
+        # luar opname kelompok ini tidak ikut divalidasi.
+        baris_v = [x for x in baris_v
+                   if x["stok_opname"] is not None]
     ringkas_v = {}
     for x in baris_v:
         ringkas_v[x["status"]] = ringkas_v.get(x["status"], 0) + 1
@@ -179,6 +213,63 @@ if menu == "Validasi Stok Opname":
                   for b in x["baris"])}
              for x in duplikat_v],
             use_container_width=True)
+    if target_v.startswith("Total"):
+        sumber_biaya_v = {
+            "kuantitas": parse_biaya_kuantitas(sheets_kuantitas_v)}
+        if file_template_v:
+            sumber_biaya_v["template_sebelumnya"] = gabung_sumber_biaya(
+                [read_sheets_xml(f.getvalue()) for f in file_template_v])
+        koreksi_v = template_koreksi_dari_validasi(
+            baris_v, gudang_tk, sumber_biaya_v)
+        st.subheader("Template koreksi (total Accurate = opname)")
+        st.caption(
+            "Koreksi = Stok Opname - Total Accurate terbaru. Impor "
+            "template ini setelah template penyesuaian utama, lalu "
+            "validasi lagi dengan file kuantitas terbaru sampai "
+            "selisihnya 0. Biaya satuan bisa diedit di tabel; baris "
+            "berbiaya kosong perlu diisi dulu bila Accurate menolaknya.")
+        rows_koreksi = {}
+        for judul_v, daftar_v in (("Koreksi Plus (Penambahan)",
+                                   koreksi_v["plus"]),
+                                  ("Koreksi Minus (Pengurangan)",
+                                   koreksi_v["minus"])):
+            st.write(f"**{judul_v}**: {len(daftar_v)} barang, "
+                     f"{sum(r['Kuantitas'] for r in daftar_v):g} pcs")
+            edited_v = st.data_editor(
+                [{"Nama Barang": r["Nama Barang"], "Kode": r["Kode"],
+                  "Unit": r["Unit"] or "", "Kuantitas": r["Kuantitas"],
+                  "Biaya Satuan": r["Biaya Satuan"],
+                  "Gudang": r["Gudang"],
+                  "Tipe Penyesuaian": r["Tipe Penyesuaian"],
+                  "Keterangan": r["Keterangan"] or ""}
+                 for r in daftar_v],
+                use_container_width=True, num_rows="dynamic",
+                disabled=["Nama Barang", "Tipe Penyesuaian"],
+                key=judul_v)
+            rows_koreksi[judul_v] = lengkapkan_baris_template(edited_v)
+            kosong_v = [r["Nama Barang"] for r in edited_v
+                        if not r.get("Biaya Satuan")]
+            if kosong_v:
+                st.warning("Biaya satuan masih kosong: "
+                           + ", ".join(kosong_v))
+        if koreksi_v["belum_ketemu"]:
+            st.warning(
+                f"{len(koreksi_v['belum_ketemu'])} barang opname "
+                "terisi tidak ketemu di kuantitas Accurate, jadi "
+                "belum masuk template koreksi. Cek kode/nama/status "
+                "master-nya dulu: "
+                + ", ".join(x["nama"]
+                            for x in koreksi_v["belum_ketemu"]))
+        dk = st.columns(2)
+        dk[0].download_button(
+            "Template Koreksi Plus (.xlsx)",
+            tulis_template_xlsx(rows_koreksi["Koreksi Plus (Penambahan)"]),
+            "Template-Koreksi-Plus.xlsx", XLSX_MIME)
+        dk[1].download_button(
+            "Template Koreksi Minus (.xlsx)",
+            tulis_template_xlsx(
+                rows_koreksi["Koreksi Minus (Pengurangan)"]),
+            "Template-Koreksi-Minus.xlsx", XLSX_MIME)
     dv = st.columns(2)
     dv[0].download_button(
         "Hasil Validasi (.xlsx)", tulis_validasi_xlsx(baris_v),

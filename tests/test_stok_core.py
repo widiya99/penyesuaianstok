@@ -25,6 +25,7 @@ from stok_core import (MODE_HISTORIS, MODE_JENJANG, MODE_KODE_SDIT,
                        parse_stok_awal, parse_sumber_biaya, proses,
                        read_sheets_xml, sheet_kandidat, terapkan_master,
                        tulis_data_tidak_valid_xlsx, tulis_template_xlsx,
+                       template_koreksi_dari_validasi,
                        tulis_validasi_xlsx, validasi_opname)
 
 
@@ -571,6 +572,40 @@ def test_umum_ikut_query_manual():
         so_baru, "SO", [4, 5], [])
     assert opname_baru["HNI Contoh"]["so"] == 7
     assert opname_baru["HNI Kosong Contoh"]["so"] is None
+
+
+def test_template_koreksi_total_sama_opname():
+    # Setelah template utama diimpor, koreksi = opname - total
+    # Accurate terbaru supaya hasil akhir sama dengan opname.
+    opname = {
+        "Keresek Contoh": dict(nama="Keresek Contoh", kode="K1", so=2.0),
+        "Plus Contoh": dict(nama="Plus Contoh", kode="P1", so=10.0),
+        "Cocok Contoh": dict(nama="Cocok Contoh", kode="C1", so=5.0),
+        "Belum Contoh": dict(nama="Belum Contoh", kode="B1", so=3.0),
+        "Null Contoh": dict(nama="Null Contoh", kode="N1", so=None),
+        "Nol Contoh": dict(nama="Nol Contoh", kode="Z1", so=0.0),
+    }
+    kuantitas = {
+        "Kresek Contoh": dict(nama="Kresek Contoh", kode="K1", qty=7.0),
+        "Plus Contoh": dict(nama="Plus Contoh", kode="P1", qty=4.0),
+        "Cocok Contoh": dict(nama="Cocok Contoh", kode="C1", qty=5.0),
+        "Null Contoh": dict(nama="Null Contoh", kode="N1", qty=9.0),
+        "Nol Contoh": dict(nama="Nol Contoh", kode="Z1", qty=2.0),
+    }
+    baris = [x for x in validasi_opname(opname, kuantitas)
+             if x["status"] != "Tidak ada di stok opname"]
+    koreksi = template_koreksi_dari_validasi(
+        baris, "Gudang Utama Karamat-EKRAF",
+        {"template_sebelumnya": {"plus contoh": (1000.0, "Plus Contoh")}})
+    # Nama beda penulisan ketemu lewat kode, nama Accurate dipakai.
+    # Opname null dilewat; opname 0 tetap jadi patokan.
+    assert [(r["Nama Barang"], r["Kuantitas"], r["Tipe Penyesuaian"])
+            for r in koreksi["minus"]] == [
+                ("Kresek Contoh", 5, "Pengurangan"),
+                ("Nol Contoh", 2, "Pengurangan")]
+    assert [(r["Nama Barang"], r["Kuantitas"], r["Biaya Satuan"])
+            for r in koreksi["plus"]] == [("Plus Contoh", 6, 1000)]
+    assert [x["nama"] for x in koreksi["belum_ketemu"]] == ["Belum Contoh"]
 
 
 if __name__ == "__main__":

@@ -680,9 +680,23 @@ def validasi_opname(opname: dict, kuantitas: dict) -> list:
     di stok opname. Yang bermasalah ditaruh di bawah.
     """
     hasil = []
+    # Cadangan pencocokan lewat kode barang: nama opname bisa beda
+    # penulisan dari nama Accurate (mis. Keresek vs Kresek) padahal
+    # kodenya sama. Nama tampilan memakai nama Accurate.
+    kuantitas_per_kode = {}
+    for entri in kuantitas.values():
+        if entri.get("kode"):
+            kuantitas_per_kode.setdefault(entri["kode"], entri)
+    terpakai = set()
     for kunci in sorted(set(opname) | set(kuantitas), key=str.lower):
         o, q = opname.get(kunci), kuantitas.get(kunci)
-        nama = (o or q)["nama"]
+        if o and not q and o.get("kode"):
+            q = kuantitas_per_kode.get(o["kode"])
+            if q is not None:
+                terpakai.add(q["nama"])
+        elif q and q["nama"] in terpakai and not o:
+            continue
+        nama = (q or o)["nama"]
         kode = next((e["kode"] for e in (o, q) if e and e["kode"]), "")
         so = o["so"] if o else None
         qty = q["qty"] if q else None
@@ -703,6 +717,48 @@ def validasi_opname(opname: dict, kuantitas: dict) -> list:
             status=status))
     hasil.sort(key=lambda x: (x["status"] != "Cocok", x["nama"].lower()))
     return hasil
+
+
+def template_koreksi_dari_validasi(baris_validasi: list, gudang: str,
+                                   sumber_biaya: dict | None = None):
+    """Template koreksi supaya total Accurate sama dengan stok opname.
+
+    Dipakai setelah template penyesuaian utama diimpor: bandingkan
+    opname dengan kuantitas Accurate terbaru (Total Nama Gudang),
+    lalu koreksinya adalah Opname - Total Accurate. Plus bila
+    opname lebih besar, Minus bila total Accurate lebih besar.
+    Barang opname terisi yang tidak ketemu di kuantitas Accurate
+    tidak dimasukkan diam-diam ke template; dikembalikan terpisah
+    sebagai `belum_ketemu` supaya kode/nama/status master dicek dulu.
+    Mengembalikan dict plus/minus (baris template) dan belum_ketemu.
+    """
+    sumber_biaya = sumber_biaya or {}
+    plus, minus, belum = [], [], []
+    for x in baris_validasi:
+        so, qty = x.get("stok_opname"), x.get("kuantitas_gudang")
+        if so is None:
+            continue
+        if qty is None:
+            belum.append(x)
+            continue
+        koreksi = so - qty
+        if koreksi == 0:
+            continue
+        biaya = None
+        for sumber in ("template_sebelumnya", "harga", "kuantitas"):
+            entri = sumber_biaya.get(sumber, {}).get(
+                normalisasi_nama(x["nama"]))
+            if entri is not None:
+                biaya = entri[0] if isinstance(entri, tuple) else entri
+                break
+        b = Baris(nama=x["nama"], kode=x.get("kode") or "",
+                  stok_opname=so, biaya=biaya, gudang=gudang)
+        row = baris_template(b, koreksi, Pengaturan())
+        row["Keterangan"] = (
+            "Koreksi validasi: total Accurate disamakan dengan "
+            "stok opname")
+        (plus if koreksi > 0 else minus).append(row)
+    return dict(plus=plus, minus=minus, belum_ketemu=belum)
 
 
 def tulis_excel_umum(rows: list, headers: list, sheet: str) -> bytes:
