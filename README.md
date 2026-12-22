@@ -33,8 +33,9 @@ manual sheet Makanan dan Minuman: stok awal dan opname ikut
 memasukkan kategori Bumbu Dapur, mutasi hanya Makanan + Minuman,
 baris stok opname kosong (null) dihilangkan, lalu selisihnya dipisah
 menjadi Minus dan Plus (selisih 0 tidak masuk keduanya). Memilih
-keenam kategori kelompok **Umum** (Aksesoris, Alat Kebersihan,
-Hampers, Kesehatan, Miscellaneous, dan Umum) mengikuti query manual
+kategori kelompok **Umum** (Aksesoris, Alat Kebersihan, Hampers,
+Miscellaneous, dan Umum; Kesehatan hanya ada di file mutasi/opname
+dan tidak bisa dipilih dari daftar stok awal) mengikuti query manual
 sheet Umum: stok awal semua kategori dari kolom Total Nama Gudang,
 mutasi semua gudang hanya keenam kategori itu, opname kolom tunggal
 `STOK OPNAME` tanpa filter kategori, baris stok opname kosong (null)

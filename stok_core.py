@@ -389,9 +389,16 @@ KATEGORI_UMUM = ["Aksesoris", "Alat Kebersihan", "Hampers",
 
 
 def kategori_umum(kategori) -> bool:
-    """True bila keenam kategori kelompok Umum sama-sama dipilih."""
+    """True bila kategori kelompok Umum dipilih.
+
+    Kesehatan tidak disyaratkan terpilih: kategori itu hanya ada di
+    file mutasi dan opname, tidak muncul di daftar kategori file
+    kuantitas stok awal, jadi tidak bisa dipilih di aplikasi.
+    Lima kategori lain kelompok Umum yang jadi pemicu.
+    """
     pilihan = {x.strip().lower() for x in _daftar_kategori(kategori)}
-    return {x.lower() for x in KATEGORI_UMUM} <= pilihan
+    wajib = {x.lower() for x in KATEGORI_UMUM if x != "Kesehatan"}
+    return wajib <= pilihan
 
 
 def kategori_per_sumber(kategori) -> dict:
@@ -409,7 +416,10 @@ def kategori_per_sumber(kategori) -> dict:
     """
     pilihan = _daftar_kategori(kategori)
     if kategori_umum(pilihan):
-        return dict(stok_awal=[], mutasi=pilihan, opname=[])
+        # Mutasi persis enam kategori query manual, walaupun pilihan
+        # di aplikasi memuat kategori lain seperti HNI atau Bumbu
+        # Dapur dan Kesehatan tidak bisa dipilih dari daftar stok awal.
+        return dict(stok_awal=[], mutasi=list(KATEGORI_UMUM), opname=[])
     if not kategori_makanan_minuman(pilihan):
         return dict(stok_awal=pilihan, mutasi=pilihan, opname=pilihan)
     dengan_bumbu = pilihan + ([] if any(

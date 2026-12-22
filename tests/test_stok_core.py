@@ -482,6 +482,15 @@ def test_umum_ikut_query_manual():
     # STOK OPNAME tanpa filter kategori, opname null dihilangkan.
     assert kategori_umum(KATEGORI_UMUM)
     assert not kategori_umum(["Umum"])
+    # Kesehatan tidak ada di daftar kategori file kuantitas, jadi
+    # pilihan seperti di aplikasi (tanpa Kesehatan, dengan kategori
+    # lain) tetap memicu kelompok Umum dan mutasinya persis enam
+    # kategori query manual.
+    pilihan_app = ["Aksesoris", "Alat Kebersihan", "Alat Kesehatan",
+                   "APE dalam", "Bumbu Dapur", "Hampers", "HNI",
+                   "Miscellaneous", "Umum"]
+    assert kategori_umum(pilihan_app)
+    assert kategori_per_sumber(pilihan_app)["mutasi"] == KATEGORI_UMUM
     sumber = kategori_per_sumber(KATEGORI_UMUM)
     assert sumber["stok_awal"] == []  # kosong = semua kategori
     assert sumber["mutasi"] == KATEGORI_UMUM
