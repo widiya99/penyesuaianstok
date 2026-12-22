@@ -17,7 +17,8 @@ from stok_core import (MODE_HISTORIS, MODE_JENJANG, MODE_KODE_SDIT,
                        lengkapkan_baris_template, normalisasi_nama,
                        daftar_kategori, gudang_dari_opsi_opname,
                        hilangkan_opname_kosong, kategori_makanan_minuman,
-                       KATEGORI_UMUM, kategori_umum,
+                       KATEGORI_MUTASI_UMUM_KECUALI, KATEGORI_UMUM,
+                       kategori_umum,
                        kategori_per_sumber,
                        opsi_kolom_opname, parse_biaya_kuantitas, parse_master,
                        parse_mutasi,
@@ -195,7 +196,10 @@ def test_normalisasi_dan_tiga_file():
                     (3, ["KODE-A", "Seragam SDIT Contoh A",
                          "Saldo Awal per 30 Jun 2026", "10", "0",
                          "Seragam"]),
-                    (4, ["KODE-A", "Seragam SDIT Contoh A", "Penjualan",
+                    (4, ["KODE-A", "Seragam SDIT Contoh A",
+                         "Saldo Akhir per 30 Jun 2026", "10", "0",
+                         "Seragam"]),
+                    (5, ["KODE-A", "Seragam SDIT Contoh A", "Penjualan",
                          "2", "1", "Seragam"])]}
     so = {"SO": [(1, ["Nama Barang", "Kategori Barang", "Kode Barang",
                        "Hasil Stok Opname OKT", "Hasil Stok Opname NOV"]),
@@ -481,23 +485,25 @@ def test_makanan_minuman_ikut_query_manual():
 
 
 def test_umum_ikut_query_manual():
-    # Patokan sheet Umum: stok awal semua kategori total gudang,
-    # mutasi hanya enam kategori kelompok Umum, opname kolom tunggal
-    # STOK OPNAME tanpa filter kategori, opname null dihilangkan.
+    # Patokan sheet Umum terbaru: stok awal semua kategori total
+    # gudang, mutasi semua kategori kecuali ATK/Buku/Makanan/
+    # Minuman/Pustaka Ekraf/Pustaka Ustadz/Seragam, patokan opname
+    # hanya kolom Karamat tanpa filter kategori, null dihilangkan.
     assert kategori_umum(KATEGORI_UMUM)
     assert not kategori_umum(["Umum"])
     # Kesehatan tidak ada di daftar kategori file kuantitas, jadi
     # pilihan seperti di aplikasi (tanpa Kesehatan, dengan kategori
-    # lain) tetap memicu kelompok Umum dan mutasinya persis enam
-    # kategori query manual.
+    # lain) tetap memicu kelompok Umum dan mutasinya mengikuti
+    # daftar pengecualian query terbaru.
     pilihan_app = ["Aksesoris", "Alat Kebersihan", "Alat Kesehatan",
                    "APE dalam", "Bumbu Dapur", "Hampers", "HNI",
                    "Miscellaneous", "Umum"]
     assert kategori_umum(pilihan_app)
-    assert kategori_per_sumber(pilihan_app)["mutasi"] == KATEGORI_UMUM
+    assert kategori_per_sumber(pilihan_app)["mutasi"] == {
+        "kecuali": KATEGORI_MUTASI_UMUM_KECUALI}
     sumber = kategori_per_sumber(KATEGORI_UMUM)
     assert sumber["stok_awal"] == []  # kosong = semua kategori
-    assert sumber["mutasi"] == KATEGORI_UMUM
+    assert sumber["mutasi"] == {"kecuali": KATEGORI_MUTASI_UMUM_KECUALI}
     assert sumber["opname"] == []
 
     kuantitas = {"K": [
@@ -519,6 +525,10 @@ def test_umum_ikut_query_manual():
              "Seragam", "Gudang Utama Karamat-EKRAF"]),
         (4, ["U1", "Umum Contoh", "Saldo Barang per 30 Jun 2026",
              "10", "0", "Umum", "Gudang Utama Karamat-EKRAF"]),
+        (5, ["H1", "HNI Contoh", "Penyesuaian", "5", "1",
+             "HNI", "Gudang Utama Karamat-EKRAF"]),
+        (6, ["A1", "ATK Contoh", "Penjualan", "0", "7",
+             "ATK", "Gudang Utama Karamat-EKRAF"]),
     ]}
     so = {"SO": [
         (1, ["Kategori Barang", "Kode Barang", "Nama Barang",
@@ -534,9 +544,11 @@ def test_umum_ikut_query_manual():
     assert stok_awal["Umum Contoh"]["qty"] == 10
     assert stok_awal["Seragam Contoh"]["qty"] == 99
     mutasi = parse_mutasi(mutasi_sheets, sumber["mutasi"])
-    # Mutasi semua gudang; kategori Seragam dan baris saldo tidak ikut.
+    # Mutasi semua gudang; HNI ikut, Seragam/ATK dan saldo tidak ikut.
     assert mutasi["Umum Contoh"]["keluar"] == 3
+    assert mutasi["HNI Contoh"]["masuk"] == 5
     assert "Seragam Contoh" not in mutasi
+    assert "ATK Contoh" not in mutasi
     opsi = opsi_kolom_opname(so)
     assert opsi == [("SO", 4, "SO — STOK OPNAME")]
     opname, _tidak_valid, _duplikat = parse_opname_detail(
@@ -563,8 +575,8 @@ def test_umum_ikut_query_manual():
                       "Stok Opname 21 Des"])],
     })
     assert kandidat[0] == "Umum"
-    # Opname format baru per gudang dijumlahkan Karamat + SDIT
-    # untuk hitung total kelompok Umum.
+    # Patokan opname kelompok Umum hanya kolom Karamat, tidak
+    # dijumlah dengan SDIT, seperti query terbaru.
     so_baru = {"SO": [
         (1, ["Kategori Barang", "Kode Barang", "Nama Barang",
              "Nama Satuan", "STOK OPNAME KARAMAT", "STOK OPNAME SDIT"]),
@@ -572,8 +584,8 @@ def test_umum_ikut_query_manual():
         (3, ["HNI", "H2", "HNI Kosong Contoh", "pcs", "", ""]),
     ]}
     opname_baru, _tv, _dup = parse_opname_detail(
-        so_baru, "SO", [4, 5], [])
-    assert opname_baru["HNI Contoh"]["so"] == 7
+        so_baru, "SO", 4, [])
+    assert opname_baru["HNI Contoh"]["so"] == 3
     assert opname_baru["HNI Kosong Contoh"]["so"] is None
 
 

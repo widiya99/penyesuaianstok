@@ -358,9 +358,14 @@ def _kolom(header, *kata):
 
 
 def _kategori_cocok(kat, kategori) -> bool:
-    """Filter kategori: string lama, daftar multi-select, atau kosong=semua."""
+    """Filter kategori: string lama, daftar multi-select, kosong=semua,
+    atau {"kecuali": [...]} untuk semua kategori selain daftar itu."""
     if kategori is None:
         return True
+    if isinstance(kategori, dict):
+        kecuali = {str(x).strip().lower()
+                   for x in kategori.get("kecuali", []) if str(x).strip()}
+        return str(kat or "").strip().lower() not in kecuali
     if isinstance(kategori, str):
         pilihan = [kategori] if kategori.strip() else []
     else:
@@ -386,6 +391,12 @@ def kategori_makanan_minuman(kategori) -> bool:
 
 KATEGORI_UMUM = ["Aksesoris", "Alat Kebersihan", "Hampers",
                  "Kesehatan", "Miscellaneous", "Umum"]
+# Query Umum terbaru (Des 2026, file mutasi up1): mutasi bukan lagi
+# hanya enam kategori di atas, melainkan semua kategori kecuali
+# daftar ini, jadi HNI, Alat Kesehatan, dan Bumbu Dapur ikut mutasi.
+KATEGORI_MUTASI_UMUM_KECUALI = ["ATK", "Buku", "Makanan", "Minuman",
+                                "Pustaka Ekraf", "Pustaka Ustadz",
+                                "Seragam"]
 
 
 def kategori_umum(kategori) -> bool:
@@ -409,17 +420,22 @@ def kategori_per_sumber(kategori) -> dict:
     hanya Makanan + Minuman (Bumbu Dapur dikeluarkan dari mutasi).
     Khusus kelompok Umum (Aksesoris, Alat Kebersihan, Hampers,
     Kesehatan, Miscellaneous, Umum) mengikuti query manual sheet
-    Umum: stok awal semua kategori total semua gudang, mutasi hanya
-    kategori pilihan, opname tanpa filter kategori. Pilihan kategori
+    Umum terbaru: stok awal semua kategori total semua gudang, mutasi
+    semua kategori kecuali ATK, Buku, Makanan, Minuman, Pustaka
+    Ekraf, Pustaka Ustadz, dan Seragam, opname Karamat tanpa filter
+    kategori. Pilihan kategori
     lain dipakai apa adanya untuk ketiga sumber.
     Kategori kosong berarti semua kategori.
     """
     pilihan = _daftar_kategori(kategori)
     if kategori_umum(pilihan):
-        # Mutasi persis enam kategori query manual, walaupun pilihan
-        # di aplikasi memuat kategori lain seperti HNI atau Bumbu
-        # Dapur dan Kesehatan tidak bisa dipilih dari daftar stok awal.
-        return dict(stok_awal=[], mutasi=list(KATEGORI_UMUM), opname=[])
+        # Mutasi mengikuti query Umum terbaru: semua kategori kecuali
+        # daftar pengecualian, jadi HNI, Alat Kesehatan, dan Bumbu
+        # Dapur ikut, walaupun Kesehatan tidak bisa dipilih dari
+        # daftar stok awal.
+        return dict(stok_awal=[],
+                    mutasi={"kecuali": list(KATEGORI_MUTASI_UMUM_KECUALI)},
+                    opname=[])
     if not kategori_makanan_minuman(pilihan):
         return dict(stok_awal=pilihan, mutasi=pilihan, opname=pilihan)
     dengan_bumbu = pilihan + ([] if any(
@@ -507,7 +523,7 @@ def parse_stok_awal(sheets: dict, kategori="Seragam", gudang=None) -> dict:
 def parse_mutasi(sheets: dict, kategori="Seragam", gudang=None) -> dict:
     """File Mutasi per Gudang -> {kunci: {nama, kode, masuk, keluar}}.
 
-    Baris keterangan saldo awal/barang dikeluarkan seperti query
+    Baris keterangan saldo awal/akhir/barang dikeluarkan seperti query
     manual, supaya tidak dobel dengan stok awal dari file kuantitas
     barang per gudang (mis. per 30 Jun). Sisanya digroup per barang.
     Pemindahan antar gudang tetap terhitung masuk+keluar (net nol).

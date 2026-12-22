@@ -31,7 +31,7 @@ st.caption(
     "− Mutasi Keluar) untuk semua barang sekaligus, lalu membuat file "
     "template Minus, Plus, dan gabungannya. Bisa dari file Query hasil "
     "Power Query, atau langsung dari 3 file mentah tanpa Power Query. "
-    "Baris keterangan saldo awal di mutasi barang dikeluarkan seperti "
+    "Baris keterangan saldo awal/akhir di mutasi barang dikeluarkan seperti "
     "query manual, supaya tidak dobel dengan stok awal dari kuantitas "
     "barang per gudang (mis. per 30 Jun). "
     "File diproses di tempat aplikasi ini berjalan: lokal di komputermu, "
@@ -335,12 +335,14 @@ if sumber_data.startswith("Mentahan"):
         if kategori_umum(kategori):
             st.info(
                 "Kategori kelompok Umum mengikuti query manual sheet "
-                "Umum: stok awal semua kategori total semua gudang, "
-                "mutasi hanya Aksesoris, Alat Kebersihan, Hampers, "
-                "Kesehatan, Miscellaneous, dan Umum, opname kolom "
-                "STOK OPNAME tanpa filter kategori, baris stok "
-                "opname kosong (null) dihilangkan, lalu selisihnya "
-                "dipisah menjadi Minus dan Plus.")
+                "Umum terbaru: stok awal semua kategori total semua "
+                "gudang, mutasi semua kategori kecuali ATK, Buku, "
+                "Makanan, Minuman, Pustaka Ekraf, Pustaka Ustadz, "
+                "dan Seragam (jadi HNI, Alat Kesehatan, dan Bumbu "
+                "Dapur ikut mutasi), opname kolom STOK OPNAME "
+                "KARAMAT tanpa filter kategori, baris stok opname "
+                "kosong (null) dihilangkan, lalu selisihnya dipisah "
+                "menjadi Minus dan Plus.")
     if not (file_stok and file_mutasi and file_so):
         st.info("Upload ketiga file mentah untuk mulai. Filter kategori "
                 "muncul setelah file kuantitas per gudang di-upload.")
@@ -358,20 +360,24 @@ if sumber_data.startswith("Mentahan"):
         gudang_so = gudang_dari_opsi_opname(label_so)
         cara_hitung = "Per gudang"
         if kategori_umum(kategori):
-            # Query Umum menghitung total semua gudang. Bila file
-            # opname format baru per gudang, kolom Karamat dan SDIT
-            # dijumlahkan supaya totalnya sama dengan kolom tunggal
-            # STOK OPNAME pada query manual.
+            # Query Umum terbaru menghitung total semua gudang untuk
+            # stok awal dan mutasi, tetapi patokan opname-nya hanya
+            # kolom STOK OPNAME KARAMAT (tidak dijumlah SDIT).
             cara_hitung = "Total semua gudang"
-            kolom_so = [i for sheet, i, _label in opsi
-                        if sheet == sheet_so]
+            kolom_karamat = [i for sheet, i, label in opsi
+                             if sheet == sheet_so
+                             and "KARAMAT" in label.upper()]
+            if kolom_karamat:
+                kolom_so = kolom_karamat[0]
             pengaturan.mode_gudang = MODE_SATU
             pengaturan.gudang_satu = gudang_tk
             st.info(
-                "Kelompok Umum dihitung total semua gudang seperti "
-                "query manual sheet Umum: stok awal Total Nama "
-                "Gudang, mutasi semua gudang, opname Karamat + SDIT "
-                f"dijumlahkan, hasil masuk {gudang_tk}.")
+                "Kelompok Umum dihitung seperti query manual sheet "
+                "Umum terbaru: stok awal Total Nama Gudang, mutasi "
+                "semua gudang dan semua kategori kecuali ATK, Buku, "
+                "Makanan, Minuman, Pustaka Ekraf, Pustaka Ustadz, "
+                "dan Seragam, patokan opname hanya kolom Karamat, "
+                f"hasil masuk {gudang_tk}.")
         elif gudang_so:
             cara_hitung = st.radio(
                 "Cara hitung format baru",

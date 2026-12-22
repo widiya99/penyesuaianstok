@@ -6,7 +6,7 @@ gabungan).
 
 Rumus: `Selisih = Stok Opname - (Stok Awal + Mutasi Masuk - Mutasi Keluar)`.
 Selisih minus menjadi Pengurangan, plus menjadi Penambahan, nol tidak
-masuk template. Baris keterangan saldo awal/barang di file mutasi
+masuk template. Baris keterangan saldo awal/akhir/barang di file mutasi
 dikeluarkan seperti query manual, supaya tidak dobel dengan stok awal
 dari file kuantitas barang per gudang (mis. per 30 Jun).
 
@@ -38,13 +38,13 @@ menjadi Minus dan Plus (selisih 0 tidak masuk keduanya). Memilih
 kategori kelompok **Umum** (Aksesoris, Alat Kebersihan, Hampers,
 Miscellaneous, dan Umum; Kesehatan hanya ada di file mutasi/opname
 dan tidak bisa dipilih dari daftar stok awal) mengikuti query manual
-sheet Umum: stok awal semua kategori dari kolom Total Nama Gudang,
-mutasi semua gudang hanya keenam kategori itu, opname kolom tunggal
-`STOK OPNAME` tanpa filter kategori, baris stok opname kosong (null)
-dihilangkan, lalu selisihnya dipisah menjadi Minus dan Plus. Bila
-file opname-nya format baru per gudang, kelompok Umum tetap dihitung
-total semua gudang: kolom opname Karamat dan SDIT dijumlahkan, stok
-awal dan mutasi total, hasil masuk Gudang Utama Karamat. Pada
+sheet Umum terbaru: stok awal semua kategori dari kolom Total Nama
+Gudang, mutasi semua gudang dan semua kategori kecuali ATK, Buku,
+Makanan, Minuman, Pustaka Ekraf, Pustaka Ustadz, dan Seragam (jadi
+HNI, Alat Kesehatan, dan Bumbu Dapur ikut mutasi), patokan opname
+hanya kolom `STOK OPNAME KARAMAT` tanpa filter kategori, baris stok
+opname kosong (null) dihilangkan, lalu selisihnya dipisah menjadi
+Minus dan Plus. Hasil penyesuaian masuk Gudang Utama Karamat. Pada
 sumber powerQuery, sheet Umum dan Makanan dan Minuman juga
 menghilangkan baris stok opname null. Nilai opname tidak
 wajar seperti barcode dikeluarkan dari hitungan dan dapat diunduh
