@@ -507,7 +507,9 @@ def parse_stok_awal(sheets: dict, kategori="Seragam", gudang=None) -> dict:
 def parse_mutasi(sheets: dict, kategori="Seragam", gudang=None) -> dict:
     """File Mutasi per Gudang -> {kunci: {nama, kode, masuk, keluar}}.
 
-    Baris saldo awal dikeluarkan, sisanya digroup per barang.
+    Baris keterangan saldo awal/barang dikeluarkan seperti query
+    manual, supaya tidak dobel dengan stok awal dari file kuantitas
+    barang per gudang (mis. per 30 Jun). Sisanya digroup per barang.
     Pemindahan antar gudang tetap terhitung masuk+keluar (net nol).
     Bila `gudang` = "karamat"/"sdit" dan file memuat kolom nama
     gudang, hanya baris gudang itu yang dipakai, seperti query manual
@@ -535,7 +537,7 @@ def parse_mutasi(sheets: dict, kategori="Seragam", gudang=None) -> dict:
         for _ri, vals in table[hi + 1:]:
             nama = str(_sel(vals, nama_i) or "").strip()
             desk = str(_sel(vals, desk_i) or "").strip().lower()
-            if not nama or desk.startswith("saldo barang per"):
+            if not nama or desk.startswith("saldo") or "saldo awal" in desk:
                 continue
             if gudang and gudang_i is not None:
                 nama_gudang = str(_sel(vals, gudang_i) or "").strip().lower()

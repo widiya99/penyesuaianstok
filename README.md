@@ -6,7 +6,9 @@ gabungan).
 
 Rumus: `Selisih = Stok Opname - (Stok Awal + Mutasi Masuk - Mutasi Keluar)`.
 Selisih minus menjadi Pengurangan, plus menjadi Penambahan, nol tidak
-masuk template.
+masuk template. Baris keterangan saldo awal/barang di file mutasi
+dikeluarkan seperti query manual, supaya tidak dobel dengan stok awal
+dari file kuantitas barang per gudang (mis. per 30 Jun).
 
 ## Alur aplikasi
 

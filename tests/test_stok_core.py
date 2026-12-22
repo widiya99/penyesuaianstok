@@ -192,7 +192,10 @@ def test_normalisasi_dan_tiga_file():
                     (2, ["KODE-A", "Seragam SDIT Contoh A",
                          "Saldo Barang per 30 Oct 2026", "10", "0",
                          "Seragam"]),
-                    (3, ["KODE-A", "Seragam SDIT Contoh A", "Penjualan",
+                    (3, ["KODE-A", "Seragam SDIT Contoh A",
+                         "Saldo Awal per 30 Jun 2026", "10", "0",
+                         "Seragam"]),
+                    (4, ["KODE-A", "Seragam SDIT Contoh A", "Penjualan",
                          "2", "1", "Seragam"])]}
     so = {"SO": [(1, ["Nama Barang", "Kategori Barang", "Kode Barang",
                        "Hasil Stok Opname OKT", "Hasil Stok Opname NOV"]),
