@@ -190,8 +190,11 @@ def sheet_kandidat(sheets: dict) -> list:
     for name, table in sheets.items():
         if table and deteksi_kolom(table[0][1]) is not None:
             hasil.append(name)
-    # Sheet3 adalah sheet hasil yang tervalidasi pada file historis.
-    hasil.sort(key=lambda n: (n != "Sheet3", n))
+    # Sheet hasil yang tervalidasi didahulukan: Sheet3 pada file
+    # historis, Umum dan Makanan dan Minuman pada file Query Desember.
+    prioritas = {"Sheet3": 0, "Umum": 1, "Makanan dan Minuman": 2,
+                 "Makanan dan MInuman": 2}
+    hasil.sort(key=lambda n: (prioritas.get(n, 3), n))
     return hasil
 
 
@@ -381,15 +384,32 @@ def kategori_makanan_minuman(kategori) -> bool:
     return {"makanan", "minuman"} <= pilihan
 
 
+KATEGORI_UMUM = ["Aksesoris", "Alat Kebersihan", "Hampers",
+                 "Kesehatan", "Miscellaneous", "Umum"]
+
+
+def kategori_umum(kategori) -> bool:
+    """True bila keenam kategori kelompok Umum sama-sama dipilih."""
+    pilihan = {x.strip().lower() for x in _daftar_kategori(kategori)}
+    return {x.lower() for x in KATEGORI_UMUM} <= pilihan
+
+
 def kategori_per_sumber(kategori) -> dict:
     """Kategori untuk stok awal, mutasi, dan opname.
 
     Khusus Makanan + Minuman mengikuti query manual pemilik proses:
     stok awal dan opname ikut memasukkan Bumbu Dapur, sedangkan mutasi
     hanya Makanan + Minuman (Bumbu Dapur dikeluarkan dari mutasi).
-    Pilihan kategori lain dipakai apa adanya untuk ketiga sumber.
+    Khusus kelompok Umum (Aksesoris, Alat Kebersihan, Hampers,
+    Kesehatan, Miscellaneous, Umum) mengikuti query manual sheet
+    Umum: stok awal semua kategori total semua gudang, mutasi hanya
+    kategori pilihan, opname tanpa filter kategori. Pilihan kategori
+    lain dipakai apa adanya untuk ketiga sumber.
+    Kategori kosong berarti semua kategori.
     """
     pilihan = _daftar_kategori(kategori)
+    if kategori_umum(pilihan):
+        return dict(stok_awal=[], mutasi=pilihan, opname=[])
     if not kategori_makanan_minuman(pilihan):
         return dict(stok_awal=pilihan, mutasi=pilihan, opname=pilihan)
     dengan_bumbu = pilihan + ([] if any(
@@ -533,7 +553,8 @@ def opsi_kolom_opname(sheets: dict) -> list:
 
     Format lama: kolom "Hasil Stok Opname ...". Format baru Desember
     2026: "STOK OPNAME KARAMAT" dan "STOK OPNAME SDIT", dipilih salah
-    satu gudang dalam sekali hitung.
+    satu gudang dalam sekali hitung. File opname Umum memakai kolom
+    tunggal "STOK OPNAME" (total, tanpa gudang).
     """
     opsi = []
     for name, table in sheets.items():
@@ -542,7 +563,8 @@ def opsi_kolom_opname(sheets: dict) -> list:
             continue
         for i, x in enumerate(header):
             if "hasil stok opname" in x or x in (
-                    "stok opname karamat", "stok opname sdit"):
+                    "stok opname", "stok opname karamat",
+                    "stok opname sdit"):
                 label = str(table[hi][1][i]).strip()
                 opsi.append((name, i, f"{name} — {label}"))
     return opsi
@@ -580,7 +602,8 @@ def parse_opname_detail(sheets: dict, sheet: str, kolom_so: int,
     satuan_i = _kolom(header, "nama satuan")
     kolom_opname = [i for i, x in enumerate(header)
                     if "hasil stok opname" in x or x in (
-                        "stok opname karamat", "stok opname sdit")]
+                        "stok opname", "stok opname karamat",
+                        "stok opname sdit")]
     peta, tidak_valid = {}, []
     kemunculan = {}
     for ri, vals in table[hi + 1:]:

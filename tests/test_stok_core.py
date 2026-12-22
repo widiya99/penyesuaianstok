@@ -17,6 +17,7 @@ from stok_core import (MODE_HISTORIS, MODE_JENJANG, MODE_KODE_SDIT,
                        lengkapkan_baris_template, normalisasi_nama,
                        daftar_kategori, gudang_dari_opsi_opname,
                        hilangkan_opname_kosong, kategori_makanan_minuman,
+                       KATEGORI_UMUM, kategori_umum,
                        kategori_per_sumber,
                        opsi_kolom_opname, parse_biaya_kuantitas, parse_master,
                        parse_mutasi,
@@ -473,6 +474,82 @@ def test_makanan_minuman_ikut_query_manual():
     assert hasil["qty_plus"] == 3
     assert [b.nama for b in hasil["nol"]] == ["Bumbu Contoh"]
     assert hasil["dilewati"] == []
+
+
+def test_umum_ikut_query_manual():
+    # Patokan sheet Umum: stok awal semua kategori total gudang,
+    # mutasi hanya enam kategori kelompok Umum, opname kolom tunggal
+    # STOK OPNAME tanpa filter kategori, opname null dihilangkan.
+    assert kategori_umum(KATEGORI_UMUM)
+    assert not kategori_umum(["Umum"])
+    sumber = kategori_per_sumber(KATEGORI_UMUM)
+    assert sumber["stok_awal"] == []  # kosong = semua kategori
+    assert sumber["mutasi"] == KATEGORI_UMUM
+    assert sumber["opname"] == []
+
+    kuantitas = {"K": [
+        (1, ["Nama Barang", "Kode Barang", "Kategori Barang",
+             "Gudang Kantin SD-EKRAF", "Gudang Utama Karamat-EKRAF",
+             "Total Nama Gudang"]),
+        (2, ["", "", "", "Kuantitas", "Kuantitas", "Kuantitas"]),
+        (3, ["Umum Contoh", "U1", "Umum", "1", "9", "10"]),
+        (4, ["Seragam Contoh", "S1", "Seragam", "0", "99", "99"]),
+        (5, ["Umum Null Contoh", "U2", "Miscellaneous", "0", "4", "4"]),
+    ]}
+    mutasi_sheets = {"M": [
+        (1, ["Kode Barang", "Nama Barang", "Deskripsi", "Masuk",
+             "Keluar", "Nama Kategori Barang Barang & Jasa",
+             "Nama Gudang"]),
+        (2, ["U1", "Umum Contoh", "Penjualan", "0", "3",
+             "Umum", "Gudang Kantin SD-EKRAF"]),
+        (3, ["S1", "Seragam Contoh", "Penjualan", "0", "50",
+             "Seragam", "Gudang Utama Karamat-EKRAF"]),
+        (4, ["U1", "Umum Contoh", "Saldo Barang per 30 Jun 2026",
+             "10", "0", "Umum", "Gudang Utama Karamat-EKRAF"]),
+    ]}
+    so = {"SO": [
+        (1, ["Kategori Barang", "Kode Barang", "Nama Barang",
+             "Nama Satuan", "STOK OPNAME"]),
+        (2, ["Umum", "U1", "Umum Contoh", "pcs", "6"]),
+        # Kategori di luar enam kelompok Umum tetap ikut opname.
+        (3, ["HNI", "S1", "Seragam Contoh", "pcs", "99"]),
+        (4, ["Miscellaneous", "U2", "Umum Null Contoh", "pcs", ""]),
+        (5, ["Aksesoris", "U3", "Opname Saja Contoh", "pcs", "2"]),
+    ]}
+    stok_awal = parse_stok_awal(kuantitas, sumber["stok_awal"])
+    # Stok awal total semua gudang, semua kategori.
+    assert stok_awal["Umum Contoh"]["qty"] == 10
+    assert stok_awal["Seragam Contoh"]["qty"] == 99
+    mutasi = parse_mutasi(mutasi_sheets, sumber["mutasi"])
+    # Mutasi semua gudang; kategori Seragam dan baris saldo tidak ikut.
+    assert mutasi["Umum Contoh"]["keluar"] == 3
+    assert "Seragam Contoh" not in mutasi
+    opsi = opsi_kolom_opname(so)
+    assert opsi == [("SO", 4, "SO — STOK OPNAME")]
+    opname, _tidak_valid, _duplikat = parse_opname_detail(
+        so, opsi[0][0], opsi[0][1], sumber["opname"])
+    baris, laporan = gabung_tiga_sumber(stok_awal, mutasi, opname)
+    baris, laporan = hilangkan_opname_kosong(baris, laporan)
+    assert {b.nama for b in baris} == {
+        "Umum Contoh", "Seragam Contoh", "Opname Saja Contoh"}
+    hasil = proses(baris, Pengaturan())
+    # Umum: 6-(10-3)=-1 minus. Seragam: 99-99=0 (mutasi tidak ikut).
+    # Opname saja: 2-0=+2 plus.
+    assert [b.nama for b in hasil["minus"]] == ["Umum Contoh"]
+    assert hasil["qty_minus"] == 1
+    assert [b.nama for b in hasil["plus"]] == ["Opname Saja Contoh"]
+    assert hasil["qty_plus"] == 2
+    assert [b.nama for b in hasil["nol"]] == ["Seragam Contoh"]
+    # Sheet Umum didahulukan sebagai kandidat hasil query.
+    kandidat = sheet_kandidat({
+        "Batik": [(1, ["Nama Barang", "Kode Barang", "30 Jun 26",
+                       "Mutasi Masuk", "Mutasi Keluar",
+                       "Stok Opname 31 Agst"])],
+        "Umum": [(1, ["Nama Barang2", "Kode Barang2", "30 Jun 26",
+                      "Mutasi Masuk", "Mutasi Keluar",
+                      "Stok Opname 21 Des"])],
+    })
+    assert kandidat[0] == "Umum"
 
 
 if __name__ == "__main__":

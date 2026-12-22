@@ -10,6 +10,7 @@ from stok_core import (MODE_HISTORIS, MODE_JENJANG, MODE_KODE_SDIT,
                        daftar_kategori, gabung_tiga_sumber,
                        gabung_sumber_biaya, gudang_dari_opsi_opname,
                        hilangkan_opname_kosong, kategori_makanan_minuman,
+                       kategori_umum,
                        kategori_per_sumber, laporan_cek,
                        lengkapkan_baris_template,
                        opsi_kolom_opname, parse_biaya_kuantitas, parse_master, parse_mutasi,
@@ -237,6 +238,15 @@ if sumber_data.startswith("Mentahan"):
                 "mutasi hanya Makanan + Minuman, baris stok opname "
                 "kosong (null) dihilangkan, lalu selisihnya dipisah "
                 "menjadi Minus dan Plus.")
+        if kategori_umum(kategori):
+            st.info(
+                "Kategori kelompok Umum mengikuti query manual sheet "
+                "Umum: stok awal semua kategori total semua gudang, "
+                "mutasi hanya Aksesoris, Alat Kebersihan, Hampers, "
+                "Kesehatan, Miscellaneous, dan Umum, opname kolom "
+                "STOK OPNAME tanpa filter kategori, baris stok "
+                "opname kosong (null) dihilangkan, lalu selisihnya "
+                "dipisah menjadi Minus dan Plus.")
     if not (file_stok and file_mutasi and file_so):
         st.info("Upload ketiga file mentah untuk mulai. Filter kategori "
                 "muncul setelah file kuantitas per gudang di-upload.")
@@ -277,7 +287,7 @@ if sumber_data.startswith("Mentahan"):
             gudang=gudang_so if cara_hitung == "Per gudang" else None)
         opname, tidak_valid, duplikat_opname = parse_opname_detail(
             sheets_so, sheet_so, kolom_so, kategori_sumber["opname"])
-        if kategori_makanan_minuman(kategori):
+        if kategori_makanan_minuman(kategori) or kategori_umum(kategori):
             # Query manual membuang baris opname null sebelum gabung,
             # jadi nama dobel hanya diperingatkan bila kolom opname
             # terpilih terisi lebih dari satu baris.
@@ -331,9 +341,9 @@ if sumber_data.startswith("Mentahan"):
             use_container_width=True)
     baris_list, laporan_pencocokan = gabung_tiga_sumber(
         stok_awal, mutasi, opname, alias_ukuran=alias_ukuran)
-    if kategori_makanan_minuman(kategori):
-        # Patokan sheet Makanan dan Minuman: kolom stok opname yang
-        # null dihilangkan dulu, sisanya dipisah Minus/Plus dari
+    if kategori_makanan_minuman(kategori) or kategori_umum(kategori):
+        # Patokan sheet Makanan dan Minuman / Umum: kolom stok opname
+        # yang null dihilangkan dulu, sisanya dipisah Minus/Plus dari
         # selisihnya (selisih 0 tidak masuk keduanya).
         baris_list, laporan_pencocokan = hilangkan_opname_kosong(
             baris_list, laporan_pencocokan)
@@ -380,6 +390,14 @@ else:
         help="Sheet3 adalah sheet hasil yang tervalidasi pada file "
              "historis. Sheet lain biasanya sisa periode lama.")
     baris_list = parse_sheet_query(sheets[nama_sheet])
+    if nama_sheet.strip().lower() in ("umum", "makanan dan minuman"):
+        # Patokan sheet Umum / Makanan dan Minuman: baris kolom stok
+        # opname yang null dihilangkan, sisanya dipisah Minus/Plus.
+        baris_list, _laporan = hilangkan_opname_kosong(baris_list, [])
+        st.info(
+            f"Sheet {nama_sheet} mengikuti patokan query manual: "
+            "baris stok opname kosong (null) dihilangkan, tersisa "
+            f"{len(baris_list)} barang untuk dipisah Minus dan Plus.")
 
 st.subheader("2. Master Data dan Harga")
 st.caption(
